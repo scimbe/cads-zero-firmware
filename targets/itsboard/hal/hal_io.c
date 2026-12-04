@@ -68,6 +68,11 @@ void cads_hal_adapter_outputs(uint16_t value) {
     CADS_PIN_OUT_HIGH_PORT->BSRR = high | ((~high & 0xFFu) << 16);
 }
 
+uint16_t cads_hal_adapter_outputs_state(void) {
+    return (uint16_t)((CADS_PIN_OUT_LOW_PORT->ODR & 0xFFu) |
+                      ((CADS_PIN_OUT_HIGH_PORT->ODR & 0xFFu) << 8));
+}
+
 static GPIO_TypeDef* cads_led_port(cads_led_t led) {
     switch(led) {
     case CadsLedBlue: return CADS_PIN_LED_BLUE_PORT;

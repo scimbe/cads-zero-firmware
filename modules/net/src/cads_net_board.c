@@ -228,6 +228,7 @@ void cads_net_get_config(cads_net_config_t* config) {
 
 void cads_net_set_config(const cads_net_config_t* config) {
     cads_net_cfg = *config;
+    dns_setserver(0u, NULL); /* net.h: no stale server from a past lease */
     cads_net_apply_config();
 }
 

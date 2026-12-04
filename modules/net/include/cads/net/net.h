@@ -104,6 +104,13 @@ void cads_net_get_config(cads_net_config_t* config);
  * otherwise it is applied the next time the link comes up. The config is
  * held in RAM only - it resets to the built-in default (static
  * 192.168.33.99/24, gateway 192.168.33.1) on reboot.
+ *
+ * Every call also clears the DNS server. A static config has none, and a
+ * DHCP config gets its own from the next lease - before this, the server a
+ * past lease handed out (192.168.137.1 after Windows ICS) stayed in `lab info`
+ * and on the Network Info screen after `lab net static`, so S1 showed a DNS
+ * server it does not have. A link flap does not come through here and keeps
+ * a server set by hand (`lab 06 server`).
  */
 void cads_net_set_config(const cads_net_config_t* config);
 

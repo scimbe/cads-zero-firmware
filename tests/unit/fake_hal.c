@@ -311,6 +311,10 @@ void cads_hal_adapter_outputs(uint16_t value) {
     cads_fake_output_bits = value;
 }
 
+uint16_t cads_hal_adapter_outputs_state(void) {
+    return cads_fake_output_bits;
+}
+
 uint16_t cads_fake_outputs(void) {
     return cads_fake_output_bits;
 }

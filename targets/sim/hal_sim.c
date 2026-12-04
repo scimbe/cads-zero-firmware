@@ -737,6 +737,10 @@ void cads_hal_adapter_outputs(uint16_t value) {
     cads_sim.needs_present = true;
 }
 
+uint16_t cads_hal_adapter_outputs_state(void) {
+    return cads_sim.outputs;
+}
+
 void cads_hal_led_set(cads_led_t led, bool on) {
     if((uint32_t)led > (uint32_t)CadsLedRed) return;
     cads_sim.leds[led] = on;

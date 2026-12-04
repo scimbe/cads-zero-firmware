@@ -22,6 +22,9 @@
 #ifdef CADS_APP_NETTOOLS_ENABLED
 #include "cads_nettools.h"
 #endif
+#ifdef CADS_APP_NETINFO_ENABLED
+#include "cads_netinfo.h"
+#endif
 #ifdef CADS_APP_WETTER_ENABLED
 #include "cads_wetter.h"
 #endif
@@ -313,6 +316,21 @@ uint8_t cads_explorer_app_demo(uint32_t seconds) {
 #endif
 #ifdef CADS_APP_NETTOOLS_ENABLED
         cads_nettools_tick(now);
+#endif
+#ifdef CADS_APP_NETINFO_ENABLED
+        {
+            /* D8/D9 = DHCP lamps (cads_netinfo.h). They yield while another
+             * owner drives the whole OUT bank: the GPIO screen, where OUT0/1
+             * are the user's to switch, and the Marauder light organ. */
+            bool leds_allowed = true;
+#ifdef CADS_APP_GPIO_ENABLED
+            if(cads_view_dispatcher_current_id(&s_dispatcher) == CADS_VIEW_ID_GPIO) leds_allowed = false;
+#endif
+#ifdef CADS_APP_MARAUDER_ENABLED
+            if(cads_marauder_link_active()) leds_allowed = false;
+#endif
+            cads_netinfo_tick(now, leds_allowed);
+        }
 #endif
 #ifdef CADS_APP_WETTER_ENABLED
         cads_wetter_tick(now);

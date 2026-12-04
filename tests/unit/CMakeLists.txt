@@ -169,6 +169,12 @@ if(CADS_APP_SETTINGS AND CADS_APP_ABOUT AND CADS_APP_GPIO AND CADS_APP_NETINFO A
     )
 endif()
 
+# Network Info: DHCP switch, D8/D9 lamps, OUT-bank sharing (cads_netinfo.h).
+if(CADS_APP_NETINFO)
+    cads_add_unit_test(test_netinfo test_netinfo.c)
+    target_link_libraries(test_netinfo PRIVATE cads_fake_hal cads_app_netinfo)
+endif()
+
 # Settings -> Network and Factory reset, driven by key events through the same
 # app tree: the saved /config.txt and the live net config are what is asserted.
 cads_add_unit_test(test_net_default test_net_default.c)

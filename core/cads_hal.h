@@ -221,6 +221,11 @@ uint8_t cads_hal_adapter_interrupts(void);
 /** OUT0..OUT15: bits 0..7 go to GPIOD, bits 8..15 to GPIOE. */
 void cads_hal_adapter_outputs(uint16_t value);
 
+/** The OUT0..OUT15 word as last driven (read back from the port latches).
+ *  Lets two owners share the bank: apps/netinfo keeps OUT0/OUT1 as DHCP
+ *  status lamps and must not clear what another app set on OUT2..15. */
+uint16_t cads_hal_adapter_outputs_state(void);
+
 /* --- on-board indicators -------------------------------------------------- */
 
 typedef enum {
