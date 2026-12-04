@@ -137,6 +137,47 @@ void cads_cli_session_init(cads_cli_session_t* session, cads_cli_write_fn write,
     session->flush = NULL;
     session->length = 0u;
     session->last_was_cr = false;
+    session->escape = 0u;
+}
+
+enum {
+    CliEscNone = 0,
+    CliEscStart, /* saw ESC */
+    CliEscCsi,   /* ESC [ ... until a final byte 0x40..0x7E */
+    CliEscSs3,   /* ESC O, one more byte (application cursor keys) */
+};
+
+bool cads_cli_line_edit(uint8_t* escape, char* line, size_t* length, uint8_t byte) {
+    (void)line;
+    /* A control byte (CR, a second ESC, ...) never belongs to a sequence:
+     * a lone ESC key must not swallow the Enter after it. */
+    if(*escape != CliEscNone && byte < 0x20u) *escape = CliEscNone;
+    switch(*escape) {
+    case CliEscStart:
+        *escape = (byte == '[') ? CliEscCsi : (byte == 'O') ? CliEscSs3 : CliEscNone;
+        return true;
+    case CliEscCsi:
+        if(byte >= 0x40u && byte <= 0x7Eu) *escape = CliEscNone;
+        return true;
+    case CliEscSs3:
+        *escape = CliEscNone;
+        return true;
+    default: break;
+    }
+    if(byte == 0x1Bu) {
+        *escape = CliEscStart;
+        return true;
+    }
+    if(byte == 0x08u || byte == 0x7Fu) {
+        if(*length > 0u) (*length)--;
+        return true;
+    }
+    if(byte == 0x03u || byte == 0x15u) {
+        *length = 0u;
+        return true;
+    }
+    if(byte == '\r' || byte == '\n' || byte == '\0' || byte == '\t') return false;
+    return byte < 0x20u; /* any other control byte: never part of a command */
 }
 
 /* Exact match only: `name` is not NUL-terminated at name_length, so the
@@ -208,6 +249,15 @@ void cads_cli_session_feed(cads_cli_session_t* session, uint8_t byte) {
         return;
     }
     session->last_was_cr = (byte == '\r');
+
+    if(cads_cli_line_edit(&session->escape, session->line, &session->length, byte)) {
+        if(byte == 0x03u) {
+            /* Ctrl-C: the terminal still shows the half line - start a fresh one. */
+            cads_cli_write(session, "^C\r\n> ");
+            cads_cli_flush(session);
+        }
+        return;
+    }
 
     if(byte == '\r' || byte == '\n') {
         if(session->length > 0u) {

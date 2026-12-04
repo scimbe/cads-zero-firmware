@@ -52,7 +52,28 @@ typedef struct {
     char line[CADS_CLI_LINE_MAX];
     size_t length;
     bool last_was_cr; /**< CR just ended a line: a following LF (or telnet's NUL) belongs to it */
+    uint8_t escape;   /**< cads_cli_line_edit() state: inside an ANSI escape sequence */
 } cads_cli_session_t;
+
+/**
+ * Line editing for every line reader on the board (CLI session, explorer
+ * prompt).
+ *
+ * The board does not echo; the terminal does (VS Code board console,
+ * PuTTY, picocom --echo). Its Backspace then only erases on the screen,
+ * while the board used to keep the 0x7F/0x08 byte in the line - "lab infx",
+ * Backspace, "o" looked like `lab info` and came back as an unknown
+ * command. Same for arrow keys (ESC [ A ...) and Ctrl-C.
+ *
+ * Returns true when `byte` was consumed here:
+ *   - Backspace (0x08) and DEL (0x7F) remove the last character;
+ *   - Ctrl-C (0x03) and Ctrl-U (0x15) discard the whole line;
+ *   - ANSI escape sequences (ESC [ ... final byte, ESC O x, ESC x) and
+ *     every other control byte are dropped.
+ * CR, LF, NUL, TAB and printable bytes (including UTF-8, >= 0x80) return
+ * false: the caller handles them as before. `*escape` starts at 0.
+ */
+bool cads_cli_line_edit(uint8_t* escape, char* line, size_t* length, uint8_t byte);
 
 /** Reset a session and bind it to a transport. Call once per connection
  *  (once per TCP accept; once for the whole life of a serial demo run). */

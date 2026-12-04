@@ -454,7 +454,8 @@ void cads_explorer_run(void) {
     /* `lab net static <ip> <mask> <gw>` does not fit 32 bytes. The buffer
      * is on the console task's stack (CCM), not the SRAM heap budget. */
     char line[CADS_CLI_LINE_MAX];
-    uint32_t length = 0u;
+    size_t length = 0u;
+    uint8_t escape = 0u; /* cads_cli_line_edit() state */
 
     /* The lab needs the board reachable straight after reset, with no
      * console command: network up, `lab` registered, TCP :4242 listening -
@@ -1014,7 +1015,13 @@ void cads_explorer_run(void) {
                 break;
             }
             length = 0u;
-        } else if(length < sizeof(line) - 1u) {
+        }
+#ifdef CADS_APP_RNLAB_ENABLED
+        else if(cads_cli_line_edit(&escape, line, &length, byte)) {
+            /* Backspace, Ctrl-C/U, arrow keys: edited or dropped, see cli.h */
+        }
+#endif
+        else if(length < sizeof(line) - 1u) {
             line[length++] = (char)byte;
         }
     }

@@ -201,6 +201,81 @@ static void test_builtins_still_work(void) {
     TEST_ASSERT_NOT_NULL(strstr(s_output, "hallo\r\n"));
 }
 
+/* The board does not echo, the terminal does: a Backspace there only erased
+ * on screen while the byte stayed in the line ("lab infx", Backspace, "o"
+ * looked like `lab info` and came back unknown). */
+static void test_backspace_and_del_edit_the_line(void) {
+    feed("echo halx\x7fo\r");
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "halo\r\n"));
+    feed("echo hal\x08\x08\x08tschu\x08\x08\x08\x08\x08tschuess\r");
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "tschuess\r\n"));
+    TEST_ASSERT_NULL(strstr(s_output, "unknown"));
+}
+
+static void test_backspace_on_empty_line_is_harmless(void) {
+    feed("\x7f\x7f\x08" "echo a\r");
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "a\r\n"));
+    TEST_ASSERT_NULL(strstr(s_output, "unknown"));
+}
+
+/* Arrow keys: ESC [ A (normal) and ESC O A (application cursor mode). */
+static void test_arrow_keys_are_dropped(void) {
+    feed("\x1b[Aecho b\x1b[D\x1b[C\x1b[1;5C\r");
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "b\r\n"));
+    feed("\x1bOAecho c\x1bOB\r");
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "c\r\n"));
+    TEST_ASSERT_NULL(strstr(s_output, "unknown"));
+}
+
+static void test_lone_escape_does_not_swallow_enter(void) {
+    feed("echo f\x1b\r");
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "f\r\n"));
+    TEST_ASSERT_EQUAL_size_t(1u, count(s_output, "> "));
+}
+
+static void test_other_control_bytes_are_dropped(void) {
+    feed("echo g\x07\x01\r");
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "g\r\n"));
+}
+
+static void test_ctrl_u_discards_the_line(void) {
+    feed("foo bar\x15" "echo d\r");
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "d\r\n"));
+    TEST_ASSERT_NULL(strstr(s_output, "unknown"));
+}
+
+static void test_ctrl_c_discards_the_line_with_fresh_prompt(void) {
+    feed("lab ne\x03");
+    TEST_ASSERT_EQUAL_UINT(0u, s_calls);
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "^C\r\n> "));
+    feed("lab info\r");
+    TEST_ASSERT_EQUAL_UINT(1u, s_calls);
+    TEST_ASSERT_EQUAL_STRING("info", s_last_args_copy);
+}
+
+/* UTF-8 is text, not a control byte. */
+static void test_utf8_is_kept(void) {
+    feed("echo gr\xc3\xbc\xc3\x9f\r");
+    TEST_ASSERT_NOT_NULL(strstr(s_output, "gr\xc3\xbc\xc3\x9f\r\n"));
+}
+
+/* The helper on its own, as the explorer prompt uses it. */
+static void test_line_edit_helper(void) {
+    char line[8] = "abc";
+    size_t length = 3u;
+    uint8_t escape = 0u;
+    TEST_ASSERT_FALSE(cads_cli_line_edit(&escape, line, &length, 'x'));
+    TEST_ASSERT_FALSE(cads_cli_line_edit(&escape, line, &length, '\r'));
+    TEST_ASSERT_TRUE(cads_cli_line_edit(&escape, line, &length, 0x7fu));
+    TEST_ASSERT_EQUAL_size_t(2u, length);
+    TEST_ASSERT_TRUE(cads_cli_line_edit(&escape, line, &length, 0x1bu));
+    TEST_ASSERT_TRUE(cads_cli_line_edit(&escape, line, &length, '['));
+    TEST_ASSERT_TRUE(cads_cli_line_edit(&escape, line, &length, 'A'));
+    TEST_ASSERT_EQUAL_UINT8(0u, escape);
+    TEST_ASSERT_FALSE(cads_cli_line_edit(&escape, line, &length, 'y'));
+    TEST_ASSERT_EQUAL_size_t(2u, length);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_unregistered_command_is_unknown);
@@ -217,5 +292,14 @@ int main(void) {
     RUN_TEST(test_flush_once_per_line_after_prompt);
     RUN_TEST(test_crlf_is_one_line_end);
     RUN_TEST(test_lone_lf_and_blank_lines_still_prompt);
+    RUN_TEST(test_backspace_and_del_edit_the_line);
+    RUN_TEST(test_backspace_on_empty_line_is_harmless);
+    RUN_TEST(test_arrow_keys_are_dropped);
+    RUN_TEST(test_lone_escape_does_not_swallow_enter);
+    RUN_TEST(test_other_control_bytes_are_dropped);
+    RUN_TEST(test_ctrl_u_discards_the_line);
+    RUN_TEST(test_ctrl_c_discards_the_line_with_fresh_prompt);
+    RUN_TEST(test_utf8_is_kept);
+    RUN_TEST(test_line_edit_helper);
     return UNITY_END();
 }
