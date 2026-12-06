@@ -20,6 +20,7 @@
 #include "cads/toolbox/str.h"
 #include "cads_hal.h"
 #include "l06_dns_nat_logic.h"
+#include "l06b_dns_experiment.h"
 #include "lwip/dns.h"
 #include "lwip/ip_addr.h"
 #include "rnlab_args_logic.h"
@@ -120,6 +121,7 @@ void rnlab_l06_hook_tx_frame(const uint8_t* frame, size_t len) {
     l06_tx.server = l06_ip_field(frame, 14u + 16u);
     l06_tx.sport = sport;
     l06_tx.id = (uint16_t)(((uint16_t)msg[0] << 8) | msg[1]);
+    rnlab_l06b_note_tx(l06_tx.t_tx_ms); /* L06b counts the packets of its runs */
 }
 
 void rnlab_l06_hook_rx_frame(const uint8_t* frame, size_t len) {
@@ -136,6 +138,7 @@ void rnlab_l06_hook_rx_frame(const uint8_t* frame, size_t len) {
     l06_rx.board_port = dport;
     l06_rx.status = rnlab_l06_parse(msg, n, &l06_last);
     if(l06_rx.status == RNLAB_DNS_OK) l06_cache_put(&l06_last, now);
+    rnlab_l06b_note_rx(now, l06_rx.status, &l06_last);
 }
 
 /* --- output helpers ------------------------------------------------------- */
@@ -168,6 +171,9 @@ static void l06_cmd_help(cads_cli_session_t* s) {
          "lab 06 cache           gesehene Antworten mit TTL-Restzeit\r\n"
          "lab 06 last            letzte DNS-Antwort, wie der Parser sie liest\r\n"
          "lab 06 server [ip]     DNS-Server anzeigen/setzen (Standard: per DHCP)\r\n");
+    if(rnlab_l06b_enabled()) {
+        w(s, "lab 06 exp ...         DNS-Engineering-Experiment (06b), 'lab 06 exp help'\r\n");
+    }
 }
 
 static void l06_found(const char* name, const ip_addr_t* ipaddr, void* arg) {
@@ -396,6 +402,8 @@ void rnlab_l06_command(cads_cli_session_t* session, int argc, char* argv[]) {
         l06_cmd_last(session);
     } else if(cads_str_equal(argv[0], "server")) {
         l06_cmd_server(session, argc, argv);
+    } else if(cads_str_equal(argv[0], "exp")) {
+        rnlab_l06b_command(session, argc - 1, argv + 1); /* Versuch 06b */
     } else {
         w(session, "? unbekannt - 'lab 06 help'\r\n");
     }

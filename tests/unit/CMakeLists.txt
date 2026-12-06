@@ -280,6 +280,19 @@ if(CADS_APP_RNLAB)
         set_tests_properties(test_rnlab_l${nn} PROPERTIES LABELS rnlab-L${nn})
     endforeach()
 
+    # L06b (DNS-Engineering-Experiment): the board cache, workload and
+    # statistics are provided, so their tests run everywhere (label rnlab);
+    # the deep dive rnlab_l06b_victim_lru() is TODO(L06b) on praktikum/start,
+    # its tests are a second build of the same file (RNLAB_L06B_VERTIEFUNG) under
+    # L06's deep-dive label - loesung/l06-* has to pass them.
+    cads_add_unit_test(test_rnlab_l06b test_rnlab_l06b.c)
+    target_link_libraries(test_rnlab_l06b PRIVATE cads_rnlab_logic)
+    set_tests_properties(test_rnlab_l06b PROPERTIES LABELS rnlab)
+    cads_add_unit_test(test_rnlab_l06b_lru test_rnlab_l06b.c)
+    target_compile_definitions(test_rnlab_l06b_lru PRIVATE RNLAB_L06B_VERTIEFUNG=1)
+    target_link_libraries(test_rnlab_l06b_lru PRIVATE cads_rnlab_logic)
+    set_tests_properties(test_rnlab_l06b_lru PROPERTIES LABELS rnlab-L06-vertiefung)
+
     # L10 is split: test_rnlab_l10 (rnlab-L10) runs the required tests only,
     # this second build of the same file the optional ones (test_v_*: chunked,
     # 1xx/204, JSON escapes/exponents). Anchor the label when selecting:

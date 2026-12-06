@@ -25,8 +25,10 @@ set(RNLAB_LESSONS
     l11_wetter_app
 )
 
-set(RNLAB_LOGIC_SOURCES src/rnlab_args_logic.c)
-set(RNLAB_BOARD_SOURCES)
+# L06b (DNS-Engineering-Experiment, docs page 06b) is reached through L06
+# (`lab 06 exp`), so it is not a lesson of its own in the list above.
+set(RNLAB_LOGIC_SOURCES src/rnlab_args_logic.c src/l06b_dns_experiment_logic.c)
+set(RNLAB_BOARD_SOURCES src/l06b_dns_experiment.c)
 foreach(lesson ${RNLAB_LESSONS})
     list(APPEND RNLAB_LOGIC_SOURCES src/${lesson}_logic.c)
     list(APPEND RNLAB_BOARD_SOURCES src/${lesson}.c)
