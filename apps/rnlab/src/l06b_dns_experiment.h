@@ -9,6 +9,7 @@
 #define RNLAB_L06B_DNS_EXPERIMENT_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "cads/cli/cli.h"
@@ -27,9 +28,8 @@ bool rnlab_l06b_enabled(void);
 /** L06's TX hook saw a DNS query leave the board. */
 void rnlab_l06b_note_tx(uint32_t now_ms);
 
-/** L06's RX hook saw a DNS response; `reply` is valid if status is OK. */
-void rnlab_l06b_note_rx(uint32_t now_ms, rnlab_dns_status_t status,
-                        const rnlab_dns_reply_t* reply);
+/** L06's RX hook saw a DNS response (raw message); L06b parses it with its reference parser. */
+void rnlab_l06b_note_rx(uint32_t now_ms, const uint8_t* msg, size_t len);
 
 #ifdef __cplusplus
 }

@@ -146,3 +146,128 @@ uint32_t rnlab_l06b_percentile(uint32_t* v, size_t n, uint32_t pct) {
     size_t rank = (pct * n + 99u) / 100u; /* ceil(pct/100 * n), 1-based */
     return v[rank - 1u];
 }
+
+/* --- reference DNS parser (provided) ---------------------------------------
+ * The experiment reads the TTL with its OWN parser - the reference solution of
+ * Versuch 06 (rnlab_l06_parse) under another name - so it works whether or not
+ * your own parser from Versuch 06 is finished. Spoiler warning: this IS the
+ * solution of Versuch 06. Your own rnlab_l06_parse() is not used here. */
+
+#define L06B_DNS_FLAG_QR 0x8000u
+
+static inline uint16_t l06b_be16(const uint8_t* p) {
+    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+}
+
+static inline uint32_t l06b_be32(const uint8_t* p) {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
+
+static rnlab_dns_status_t l06b_ref_read_name(const uint8_t* msg, size_t len, size_t offset, char* out,
+                                       size_t out_size, size_t* next) {
+    if(!msg || !out || out_size == 0u || !next) return RNLAB_DNS_ERR_FORMAT;
+
+    size_t pos = offset;
+    size_t written = 0u;
+    bool jumped = false;
+    /* Too long for `out`: stop copying but keep walking to the end, so that
+     * `*next` is still right - the caller may skip the name and go on with
+     * the record behind it (an answer's owner name, see rnlab_l06b_ref_parse). */
+    bool too_long = false;
+    /* A pointer must point before `floor`, the start of the label sequence
+     * it continues. Each jump lowers the floor, so the walk strictly moves
+     * backwards and cannot loop - no jump counter needed. */
+    size_t floor = offset;
+
+    for(;;) {
+        if(pos >= len) return RNLAB_DNS_ERR_TRUNCATED;
+        uint8_t b = msg[pos];
+
+        if((b & 0xC0u) == 0xC0u) {
+            if(pos + 1u >= len) return RNLAB_DNS_ERR_TRUNCATED;
+            size_t target = ((size_t)(b & 0x3Fu) << 8) | msg[pos + 1u];
+            if(target >= floor) return RNLAB_DNS_ERR_NAME;
+            if(!jumped) *next = pos + 2u;
+            jumped = true;
+            pos = target;
+            floor = target;
+            continue;
+        }
+        if((b & 0xC0u) != 0u) return RNLAB_DNS_ERR_NAME; /* 01/10: reserved */
+
+        if(b == 0u) {
+            if(!jumped) *next = pos + 1u;
+            out[written] = '\0';
+            return too_long ? RNLAB_DNS_ERR_NAME_LONG : RNLAB_DNS_OK;
+        }
+
+        if(pos + 1u + b > len) return RNLAB_DNS_ERR_TRUNCATED;
+        /* Room for an optional dot, the label and the final NUL. */
+        size_t need = (written > 0u ? 1u : 0u) + b + 1u;
+        if(written + need > out_size) too_long = true;
+        if(!too_long) {
+            if(written > 0u) out[written++] = '.';
+            for(uint8_t i = 0u; i < b; i++) {
+                out[written++] = (char)msg[pos + 1u + i];
+            }
+        }
+        pos += 1u + b;
+    }
+}
+
+rnlab_dns_status_t rnlab_l06b_ref_parse(const uint8_t* msg, size_t len, rnlab_dns_reply_t* out) {
+    if(!msg || !out) return RNLAB_DNS_ERR_FORMAT;
+    if(len < RNLAB_DNS_HEADER_LEN) return RNLAB_DNS_ERR_TRUNCATED;
+
+    *out = (rnlab_dns_reply_t){0};
+    out->id = l06b_be16(&msg[0]);
+    out->flags = l06b_be16(&msg[2]);
+    out->rcode = (uint8_t)(out->flags & 0x0Fu);
+    out->ancount = l06b_be16(&msg[6]);
+    if((out->flags & L06B_DNS_FLAG_QR) == 0u) return RNLAB_DNS_ERR_NOT_RESPONSE;
+    /* Every resolver answers exactly one question; more is legal on paper
+     * but never seen, and would make "which answer belongs to what" moot. */
+    if(l06b_be16(&msg[4]) != 1u) return RNLAB_DNS_ERR_FORMAT;
+
+    size_t pos = RNLAB_DNS_HEADER_LEN;
+    rnlab_dns_status_t st =
+        l06b_ref_read_name(msg, len, pos, out->qname, sizeof(out->qname), &pos);
+    if(st != RNLAB_DNS_OK) return st;
+    if(pos + 4u > len) return RNLAB_DNS_ERR_TRUNCATED;
+    out->qtype = l06b_be16(&msg[pos]);
+    pos += 4u; /* type + class */
+
+    for(uint16_t i = 0u; i < out->ancount; i++) {
+        /* The owner name is only walked for validity; the question already
+         * says what was asked, and CNAME chains are reported by type. */
+        char owner[RNLAB_DNS_NAME_MAX];
+        st = l06b_ref_read_name(msg, len, pos, owner, sizeof(owner), &pos);
+        if(st == RNLAB_DNS_ERR_NAME_LONG) {
+            st = RNLAB_DNS_OK; /* a long owner name is no reason to drop the record */
+        }
+        if(st != RNLAB_DNS_OK) return st;
+        if(pos + 10u > len) return RNLAB_DNS_ERR_TRUNCATED;
+
+        uint16_t type = l06b_be16(&msg[pos]);
+        uint16_t klass = l06b_be16(&msg[pos + 2u]);
+        uint32_t ttl = l06b_be32(&msg[pos + 4u]);
+        uint16_t rdlength = l06b_be16(&msg[pos + 8u]);
+        pos += 10u;
+        if(pos + rdlength > len) return RNLAB_DNS_ERR_TRUNCATED;
+
+        uint32_t addr = 0u;
+        if(type == RNLAB_DNS_TYPE_A && klass == RNLAB_DNS_CLASS_IN) {
+            if(rdlength != 4u) return RNLAB_DNS_ERR_FORMAT;
+            addr = l06b_be32(&msg[pos]);
+        }
+        if(out->n_answers < RNLAB_DNS_ANSWERS_MAX) {
+            rnlab_dns_answer_t* a = &out->answers[out->n_answers++];
+            a->type = type;
+            /* RFC 2181 §8: a TTL with the top bit set is treated as 0. */
+            a->ttl = (ttl & 0x80000000u) ? 0u : ttl;
+            a->addr = addr;
+        }
+        pos += rdlength;
+    }
+    return RNLAB_DNS_OK;
+}

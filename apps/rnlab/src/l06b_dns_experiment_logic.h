@@ -114,6 +114,12 @@ const char* rnlab_l06b_workload_name(size_t i);
  */
 uint32_t rnlab_l06b_percentile(uint32_t* v, size_t n, uint32_t pct);
 
+/**
+ * Reference DNS reply parser for the experiment: the solution of Versuch 06
+ * (same contract as rnlab_l06_parse in l06_dns_nat_logic.h). Provided.
+ */
+rnlab_dns_status_t rnlab_l06b_ref_parse(const uint8_t* msg, size_t len, rnlab_dns_reply_t* out);
+
 #ifdef __cplusplus
 }
 #endif

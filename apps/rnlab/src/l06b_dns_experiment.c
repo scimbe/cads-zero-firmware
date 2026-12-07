@@ -23,7 +23,7 @@
 #include "rnlab_args_logic.h"
 
 #define L06B_TIMEOUT_MS 15000u   /* lwIP gives up after ~6.5 s */
-#define L06B_TTL_ASSUMED_S 60u   /* while rnlab_l06_parse() is still TODO(L06) */
+#define L06B_TTL_ASSUMED_S 60u   /* only if an answer carries no A record TTL */
 #define L06B_GAP_MAX_MS 400u     /* rnlab.py ends a command after 0.5 s of silence */
 #define L06B_RUNS_MAX 10u
 #define L06B_LED 0x8000u         /* OUT15 = PE7 = green LED D23 */
@@ -93,9 +93,13 @@ void rnlab_l06b_note_tx(uint32_t now_ms) {
     l06b_led(true);
 }
 
-void rnlab_l06b_note_rx(uint32_t now_ms, rnlab_dns_status_t status,
-                        const rnlab_dns_reply_t* reply) {
+void rnlab_l06b_note_rx(uint32_t now_ms, const uint8_t* msg, size_t len) {
     if(!l06b_net.running) return;
+    /* The experiment parses with its own reference parser (the solution of
+     * Versuch 06), so it measures real TTLs even if rnlab_l06_parse() is open. */
+    static rnlab_dns_reply_t ref;
+    rnlab_dns_status_t status = rnlab_l06b_ref_parse(msg, len, &ref);
+    const rnlab_dns_reply_t* reply = &ref;
     l06b_net.rx_seen = true;
     l06b_net.t_rx_ms = now_ms;
     l06b_net.status = status;

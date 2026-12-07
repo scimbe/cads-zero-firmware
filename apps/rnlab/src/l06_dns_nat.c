@@ -138,7 +138,7 @@ void rnlab_l06_hook_rx_frame(const uint8_t* frame, size_t len) {
     l06_rx.board_port = dport;
     l06_rx.status = rnlab_l06_parse(msg, n, &l06_last);
     if(l06_rx.status == RNLAB_DNS_OK) l06_cache_put(&l06_last, now);
-    rnlab_l06b_note_rx(now, l06_rx.status, &l06_last);
+    rnlab_l06b_note_rx(now, msg, n); /* L06b parses with its own reference parser */
 }
 
 /* --- output helpers ------------------------------------------------------- */
